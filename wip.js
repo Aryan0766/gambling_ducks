@@ -62,6 +62,16 @@ function startGame () {
   loadSprite("card_holder", "blind_boxes/cardholder_sheet.png", {sliceX: 5, sliceY: 2});
 
   const SKINS = ["bow", "party_hat", "gold_crown", "flower_pin", "sweater", "cape"];
+  
+  const SKIN_SPRITES = {
+    bow: "bow_duck",
+    cape: "cape_duck",
+    sweater: "sweater_duck",
+    party_hat: "party_duck",
+    gold_crown: "crown_duck",
+    flower_pin: "flower_duck",
+    golden_duck: "gold_duck"
+  }
 
   // loading tcg machine assets
   loadSprite("spacePack", "tcg-packs/spacePack.png");
@@ -82,13 +92,9 @@ function startGame () {
   loadSprite("symbols", "ducks/symbols.png", {
     sliceX: 5
   });
-
-  // the duck sprite sheet
-  loadSprite("duck", "ducks/duck_spritesheet.png", {
-    sliceX: 6,
-    sliceY: 5,
-    anims: {
-      idle: {
+  
+  const DUCK_ANIMS = {
+    idle: {
         from: 0,
         to: 5,
         loop: true,
@@ -117,9 +123,34 @@ function startGame () {
         loop: true,
         speed: 8
       }, // celebrate
-    },
-  });
+  };
 
+  // the duck sprite sheet and different skins
+  loadSprite("duck", "ducks/duck_spritesheet.png", {
+    sliceX: 6, sliceY: 5, anims: DUCK_ANIMS
+  });
+   loadSprite("bow_duck", "ducks/bow_spritesheet.png", {
+    sliceX: 6, sliceY: 5, anims: DUCK_ANIMS
+  });
+   loadSprite("cape_duck", "ducks/cape_spritesheet.png", {
+    sliceX: 6, sliceY: 5, anims: DUCK_ANIMS
+  });
+   loadSprite("crown_duck", "ducks/crown_spritesheet.png", {
+    sliceX: 6, sliceY: 5, anims: DUCK_ANIMS
+  });
+   loadSprite("flower_duck", "ducks/flower_spritesheet.png", {
+    sliceX: 6, sliceY: 5, anims: DUCK_ANIMS
+  });
+   loadSprite("party_duck", "ducks/party_spritesheet.png", {
+    sliceX: 6, sliceY: 5, anims: DUCK_ANIMS
+  });
+   loadSprite("sweater_duck", "ducks/sweater_spritesheet.png", {
+    sliceX: 6, sliceY: 5, anims: DUCK_ANIMS
+  });
+   loadSprite("gold_duck", "ducks/gold_spritesheet.png", {
+    sliceX: 6, sliceY: 5, anims: DUCK_ANIMS
+  });
+ 
   // the flower sprite sheet
   loadSprite("flower", "duckman/flower.png");
 
@@ -313,7 +344,13 @@ function startGame () {
 
 
   function makeDuck (x, y) {
-    return add([sprite("duck", {
+    let skin;
+    if (equipped) {
+      skin = SKIN_SPRITES[equipped];
+    } else {
+      skin = "duck";
+    }
+    return add([sprite(skin, {
       anim: "idle"
     }), pos(x, y), anchor("bot"), scale(1.3), z(10)]);
   }
@@ -785,6 +822,7 @@ function startGame () {
     const CHUTE = 355; // the dropped prize goes here
     const RAIL_Y = 137; // where the claw sits on the rail
     const CARRY_Y = 200; // how high a box rides with the claw when grabbed
+    const CLAW_COST = 10 // coins per claw machine play
     let grabStartY = 0; // box's height when the claw grabs it
     let mode = "move"; // mode of the claw, move, up, down, return, drop and done
     let grabbed = null; // box being grabbed
@@ -797,6 +835,15 @@ function startGame () {
       anchor("center"),
       scale(0.6)
     ]);
+    
+    // shows available coins the player can use
+    const coin_text = add([
+      text("COINS: "+ coins, {size: 16}),
+      pos(20, 20),
+      color(255, 214, 102),
+      z(100)
+    ]);
+    
     // rand placement of blind boxes
     for (let i = 0; i < 13; i++) {
       add([
@@ -906,9 +953,16 @@ function startGame () {
     });
     
     onButtonPress("enter", () => {
-      if (mode === "move") {
-        drop_claw();
+      if (mode !== "move") {
+        return;
       }
+      if (coins < CLAW_COST) {
+        coin_text.text = "NOT ENOUGH COINS";
+        return;
+      }
+      coins -= CLAW_COST;
+      coin_text.text = "COINS: " + coins;
+      drop_claw();
     });
 
     onButtonPress("back", () => go("lobby"));
