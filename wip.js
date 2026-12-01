@@ -1,6 +1,6 @@
 // wait for the pixel font to load, then start the game
 document.fonts.load('16px "Press Start 2P"').finally(startGame);
-
+ 
 function startGame () {
   // make the canvas (the font option makes ALL text pixelated)
   kaplay({
@@ -11,35 +11,59 @@ function startGame () {
     crisp: true,
     font: "'Press Start 2P', monospace",
     buttons: {
-      moveDown: {
-        keyboard: ["down", "s"],
-        gamepad: ["dpad-down"]
-      },
-      moveLeft: {
-        keyboard: ["left", "a"],
-        gamepad: ["dpad-left"]
-      },
-      moveRight: {
-        keyboard: ["right", "d"],
-        gamepad: ["dpad-right"]
-      },
-      enter: {
-        keyboard: ["enter", "space"],
-        gamepad: ["east"]
-      },
-      back: {
-        keyboard: ["escape"],
-        gamepad: ["south"]
-      }
+      moveUp: { keyboard: ["up", "w"], gamepad: ["dpad-up"] },
+      moveDown: { keyboard: ["down", "s"], gamepad: ["dpad-down"] },
+      moveLeft: { keyboard: ["left", "a"], gamepad: ["dpad-left"] },
+      moveRight: { keyboard: ["right", "d"], gamepad: ["dpad-right"] },
+      enter: { keyboard: ["enter", "space"], gamepad: ["south"] },
+      back: { keyboard: ["escape"], gamepad: ["east"] },
+      equip: { keyboard: ["e"], gamepad: ["west"] },
+      save: { keyboard: ["s"], gamepad: ["north"] },
+      book: { keyboard: ["b"], gamepad: ["select"] },
+      music: { keyboard: ["m"], gamepad: ["start"] },
     }
   });
+ 
+  // 8bitdo d-pad fix: its d-pad comes in as one value on axis 9
+  const DPAD_AXIS = 9;
+  const DPAD_DIRS = [
+    [-1.0, ["moveUp"]],
+    [-0.714, ["moveUp", "moveRight"]],
+    [-0.429, ["moveRight"]],
+    [-0.143, ["moveDown", "moveRight"]],
+    [0.143, ["moveDown"]],
+    [0.429, ["moveDown", "moveLeft"]],
+    [0.714, ["moveLeft"]],
+    [1.0, ["moveUp", "moveLeft"]],
+  ];
+  let dpadHeld = [];
 
+  function readDpad () {
+    const pad = [...navigator.getGamepads()].find((p) => p);
+    let now = [];
+    if (pad && pad.axes.length > DPAD_AXIS) {
+      const v = pad.axes[DPAD_AXIS];
+      for (const [value, btns] of DPAD_DIRS) {
+        if (Math.abs(v - value) < 0.1) now = btns;
+      }
+    }
+    for (const b of now) {
+      if (!dpadHeld.includes(b)) pressButton(b);
+    }
+    for (const b of dpadHeld) {
+      if (!now.includes(b)) releaseButton(b);
+    }
+    dpadHeld = now;
+    requestAnimationFrame(readDpad);
+  }
+  readDpad();
+  
   // load the files from the repo
   loadSprite("pack", "tcg-packs/spacePack.png");
   loadSound("casino", "sounds/casino_ambiance.mp3");
   loadSound("rip", "sounds/rippingSound.MP3");
   loadSound("shake", "sounds/shakingSound.mp3");
-
+ 
   // loading claw machine assets
   loadSprite("blind_box", "blind_boxes/blind_box.png");
   loadSprite("claw_bg", "blind_boxes/claw_machine.png");
@@ -60,7 +84,7 @@ function startGame () {
   loadSprite("cape", "blind_boxes/cape.png");
   loadSprite("golden_duck", "blind_boxes/golden_duck.png");
   loadSprite("card_holder", "blind_boxes/cardholder_sheet.png", {sliceX: 5, sliceY: 2});
-
+ 
   const SKINS = ["bow", "party_hat", "gold_crown", "flower_pin", "sweater", "cape"];
   
   const SKIN_SPRITES = {
@@ -72,7 +96,7 @@ function startGame () {
     flower_pin: "flower_duck",
     golden_duck: "gold_duck"
   }
-
+ 
   // loading tcg machine assets
   loadSprite("spacePack", "tcg-packs/spacePack.png");
   loadSprite("topPack", "tcg-packs/bottomPack.png");
@@ -87,7 +111,7 @@ function startGame () {
   loadSprite("uncommon1", "tcg-packs/uncommon1.png");
   loadSprite("uncommon2", "tcg-packs/uncommon2.png");
   loadSprite("rare", "tcg-packs/rare1.png");
-
+ 
   // the slot symbols sheet
   loadSprite("symbols", "ducks/symbols.png", {
     sliceX: 5
@@ -124,7 +148,7 @@ function startGame () {
         speed: 8
       }, // celebrate
   };
-
+ 
   // the duck sprite sheet and different skins
   loadSprite("duck", "ducks/duck_spritesheet.png", {
     sliceX: 6, sliceY: 5, anims: DUCK_ANIMS
@@ -153,33 +177,33 @@ function startGame () {
  
   // the flower sprite sheet
   loadSprite("flower", "duckman/flower.png");
-
+ 
   // game variables
-
+ 
   let coins = 100; // base coins player starts out with
   let music = null; // bg music
   let won_boxes = 0; // boxes won from the claw machine
   let claw_tries = 0; // total drops the first one always misses
   let collection = []; // aquired/saved skins
   let equipped = null; // current skin of the duck
-
+ 
   // TCG Variables
   const commonCard = 0.65;
   const uncommonCard = 0.30;
   const rareCard = 0.05;
   const totalCards = 3;
   const packCost = 10;
-
+ 
   const CARD_SELECTION = {
     common: ["common1", "common2", "common3"],
     uncommon: ["uncommon1", "uncommon2"],
     rare: ["rare"],
   };
-
+ 
   /*
       TCG Functions
   */
-
+ 
   // Returns the card rarity from the randomly generated percentage
   function cardRarity (p) {
     if (p <= rareCard) {
@@ -190,22 +214,22 @@ function startGame () {
     }
     return "common";
   }
-
+ 
   // Returns random card based off the rarity selection
   function getRandomCard (selection) {
     let index = Math.floor(Math.random() * selection.length);
     return selection[index];
   }
-
+ 
   // Returns pack with 3 random cards
   function getPack () {
     const pack = [];
-
+ 
     for (let i = 0; i < 3; i++) {
       let rarity = Math.random();
       let cardR = cardRarity(rarity);
       let card = getRandomCard(CARD_SELECTION[cardR]);
-
+ 
       // Puts card in the pack
       pack.push({
         slot: i + 1,
@@ -213,12 +237,12 @@ function startGame () {
         card
       });
     }
-
+ 
     return pack;
   }
-
+ 
   // sounds
-
+ 
   const SOUND_FILES = {
     spin: "",
     reelStop: "",
@@ -228,21 +252,21 @@ function startGame () {
     betUp: "",
     betDown: "",
   };
-
+ 
   // load all sound files
   for (const name in SOUND_FILES) {
     if (SOUND_FILES[name] !== "") loadSound(name, SOUND_FILES[name]);
   }
-
+ 
   // plays a sound by name 
   function playSound (name, options) {
     if (SOUND_FILES[name] === "") return null;
     return play(name, options);
   }
-
-
+ 
+ 
   // helper functions
-
+ 
   // buttons
   function makeButton (words, x, y, w, h, btnColor, action) {
     const button = add([rect(w, h), pos(x, y), anchor("center"), color(btnColor), area()]);
@@ -252,21 +276,21 @@ function startGame () {
     button.onClick(action);
     return label;
   }
-
+ 
   // bg music can turn it on or off
   function startMusic () {
     if (!music) music = play("casino", {
       loop: true
     });
   }
-
+ 
   function stopMusic () {
     if (music) {
       music.stop();
       music = null;
     }
   }
-
+ 
   // on off music switch
   function makeMusicSwitch (x, y) {
     add([text("MUSIC", {
@@ -277,7 +301,7 @@ function startGame () {
     const word = add([text("", {
       size: 12
     }), pos(x, y), anchor("center"), color(255, 255, 255)]);
-
+ 
     // show the switch the right way round
     function refresh () {
       if (music) {
@@ -292,18 +316,18 @@ function startGame () {
         word.text = "OFF";
       }
     }
-
+ 
     function toggle () {
       if (music) stopMusic();
       else startMusic();
       refresh();
     }
-
+ 
     track.onClick(toggle);
-    onKeyPress("m", toggle);
+    onButtonPress("music", toggle);
     refresh();
   }
-
+ 
   // the neon signs
   function makeSign (words, x, y, signColor) {
     add([rect(230, 50), pos(x, y), anchor("center"), color(20, 10, 40), outline(4, signColor)]);
@@ -311,17 +335,17 @@ function startGame () {
       size: 20
     }), pos(x, y), anchor("center"), color(signColor)]);
   }
-
+ 
   // makes machine in the lobby
   function makeCabinet (x, words, spriteName, spriteScale, bodyColor, action, screenWords = "?") {
-
+ 
     add([rect(170, 250), pos(x, 270), anchor("center"), color(bodyColor), outline(4, rgb(255, 80, 200))]);
-
+ 
     add([rect(170, 34), pos(x, 162), anchor("center"), color(20, 10, 40), outline(4, rgb(90, 220, 255))]);
     add([text(words, {
       size: 12
     }), pos(x, 162), anchor("center"), color(90, 220, 255)]);
-
+ 
     add([rect(130, 120), pos(x, 255), anchor("center"), color(10, 10, 30), outline(4, rgb(90, 220, 255))]);
     if (spriteName) {
       add([sprite(spriteName), pos(x, 255), anchor("center"), scale(spriteScale)]);
@@ -334,16 +358,16 @@ function startGame () {
     add([rect(150, 36), pos(x, 345), anchor("center"), color(60, 50, 120)]);
     add([circle(8), pos(x - 30, 345), color(255, 60, 160)]);
     add([circle(8), pos(x + 30, 345), color(90, 220, 255)]);
-
+ 
     // remember where this machine is, so the duck can find it
     return {
       x: x,
       action: action
     };
   }
-
-
-
+ 
+ 
+ 
   function makeDuck (x, y) {
     let skin;
     if (equipped) {
@@ -355,25 +379,25 @@ function startGame () {
       anim: "idle"
     }), pos(x, y), anchor("bot"), scale(1.3), z(10)]);
   }
-
-
+ 
+ 
   // slot machine
-
+ 
   const SYMBOLS = ["duck", "gem", "bow", "coin", "egg"];
   const BET_STEPS = [5, 10, 25, 50, 100]; // the bets you can pick
   let betIndex = 1; // starts at 10
-
+ 
   // pick any symbol at random
   function randomSymbol () {
     return SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)];
   }
-
-
+ 
+ 
   function getPayout (reels) {
     const a = reels[0];
     const b = reels[1];
     const c = reels[2];
-
+ 
     if (a === b && b === c) {
       if (a === "duck") return {
         times: 25,
@@ -399,17 +423,17 @@ function startGame () {
       sound: "lose"
     };
   }
-
+ 
   // shows a symbol on the slot reel
   function makeSymbol (name, x, y) {
     return add([sprite("symbols", {
       frame: SYMBOLS.indexOf(name)
     }), pos(x, y), anchor("center"), scale(2), z(5)]);
   }
-
-
+ 
+ 
   // start screen
-
+ 
   scene("start", () => {
     const title = add([text("DUCK CASINO", {
       size: 48
@@ -417,27 +441,32 @@ function startGame () {
     add([text("~ the quack box casino ~", {
       size: 16
     }), pos(450, 125), anchor("center"), color(90, 220, 255)]);
-
-
-
+ 
+ 
+ 
     add([sprite("pack"), pos(450, 300), anchor("center"), scale(0.45)]);
-
+ 
     makeButton("PLAY", 450, 490, 200, 50, rgb(236, 64, 160), () => {
+      startMusic();
+      go("lobby");
+    });
+    // play with enter/space or the controller
+    onButtonPress("enter", () => {
       startMusic();
       go("lobby");
     });
     makeMusicSwitch(790, 500);
   });
-
-
-
+ 
+ 
+ 
   // lobby
-
+ 
   scene("lobby", () => {
     // back wall
     add([rect(900, 230), pos(0, 0), color(25, 20, 70)]);
     add([rect(900, 8), pos(0, 0), color(90, 220, 255)]);
-
+ 
     // signs on the wall
     makeSign("CASINO", 150, 70, rgb(255, 80, 200));
     makeSign("ARCADE", 750, 70, rgb(90, 220, 255));
@@ -450,7 +479,7 @@ function startGame () {
     add([text("ARROWS / WASD + SPACE", {
       size: 12
     }), pos(450, 90), anchor("center"), color(90, 220, 255)]);
-
+ 
     // checkered floor
     for (let row = 0; row < 6; row++) {
       for (let col = 0; col < 15; col++) {
@@ -464,34 +493,39 @@ function startGame () {
     const clawMachine = makeCabinet(550, "Claw Machine", null, 0, rgb(50, 50, 60), () => go("claw-machine-scene"), "Claw");
     const duckmanMachine = makeCabinet(760, "Duckman Machine", null, 0, rgb(50, 50, 60), () => go("duckman-machine-scene"), "Duckman");
     const machines = [slotMachine, tcgMachine, clawMachine, duckmanMachine];
-
+ 
     // msg when duck is at machine
     const duck = makeDuck(450, 505);
     let facing = "left";
     let currentAnim = "idle";
-
+ 
     function setAnim (name) {
       if (currentAnim === name) return;
       duck.play(name);
       currentAnim = name;
     }
-
+ 
     const prompt = add([text("PRESS SPACE", {
       size: 12
     }), anchor("center"), color(255, 214, 102), z(20)]);
     let near = null;
-
+ 
     onUpdate(() => {
       let dx = 0;
       let dy = 0;
-      if (isKeyDown("left") || isKeyDown("a")) dx = -1;
-      if (isKeyDown("right") || isKeyDown("d")) dx = 1;
-      if (isKeyDown("up") || isKeyDown("w")) dy = -1;
-      if (isKeyDown("down") || isKeyDown("s")) dy = 1;
-
+      if (isButtonDown("moveLeft")) dx = -1;
+      if (isButtonDown("moveRight")) dx = 1;
+      if (isButtonDown("moveUp")) dy = -1;
+      if (isButtonDown("moveDown")) dy = 1;
+ 
+      // left stick on a controller
+      const stick = getGamepadStick("left");
+      if (Math.abs(stick.x) > 0.3) dx = Math.sign(stick.x);
+      if (Math.abs(stick.y) > 0.3) dy = Math.sign(stick.y);
+ 
       duck.pos.x = clamp(duck.pos.x + dx * 200 * dt(), 30, 870);
       duck.pos.y = clamp(duck.pos.y + dy * 200 * dt(), 420, 505);
-
+ 
       if (dx < 0) facing = "left";
       if (dx > 0) facing = "right";
       const moving = dx !== 0 || dy !== 0;
@@ -502,7 +536,7 @@ function startGame () {
         setAnim("idle");
         duck.flipX = facing === "right"; // the idle row looks left, so flip it to look right
       }
-
+ 
       near = null;
       for (const m of machines) {
         if (duck.pos.dist(vec2(m.x, 400)) < 70) near = m;
@@ -510,37 +544,39 @@ function startGame () {
       prompt.hidden = near === null;
       prompt.pos = vec2(duck.pos.x, duck.pos.y + 20);
     });
-
-    onKeyPress("space", () => {
+ 
+    onButtonPress("enter", () => {
       if (near) near.action();
     });
-
+ 
     makeButton("BACK", 80, 520, 130, 32, rgb(60, 60, 120), () => go("start"));
+    // back to the start screen with escape or the controller
+    onButtonPress("back", () => go("start"));
     makeMusicSwitch(790, 520);
       // b opens the collection book
-    onKeyPress("b", () => go("collection", 0, "lobby"));
+    onButtonPress("book", () => go("collection", 0, "lobby"));
   });
-
+ 
   // slots
-
+ 
   scene("slots", () => {
     add([text("DUCK SLOTS", {
       size: 28
     }), pos(450, 45), anchor("center"), color(255, 80, 200)]);
-
+ 
     add([rect(540, 230), pos(450, 205), anchor("center"), color(30, 20, 80), outline(6, rgb(255, 80, 200))]);
     const reelX = [310, 450, 590];
     const reelY = 205;
     for (const x of reelX) {
       add([rect(130, 170), pos(x, reelY), anchor("center"), color(245, 240, 225), outline(4, rgb(90, 220, 255))]);
     }
-
+ 
     add([polygon([vec2(0, -12), vec2(18, 0), vec2(0, 12)]), pos(190, reelY), color(255, 214, 102)]);
     add([polygon([vec2(0, -12), vec2(-18, 0), vec2(0, 12)]), pos(710, reelY), color(255, 214, 102)]);
-
+ 
     // display of each reel
     const shown = [null, null, null];
-
+ 
     function showSymbol (i, name) {
       if (shown[i]) destroy(shown[i]);
       shown[i] = makeSymbol(name, reelX[i], reelY);
@@ -548,7 +584,7 @@ function startGame () {
     showSymbol(0, "duck");
     showSymbol(1, "coin");
     showSymbol(2, "egg");
-
+ 
     // the text on screen
     const message = add([text("PRESS SPIN!", {
       size: 16
@@ -562,15 +598,15 @@ function startGame () {
     const betText = add([text("", {
       size: 16
     }), pos(450, 460), anchor("center"), color(255, 255, 255)]);
-
+ 
     function updateHud () {
       coinText.text = "COINS: " + coins;
       betText.text = "BET " + BET_STEPS[betIndex];
     }
     updateHud();
-
+ 
     let spinning = false;
-
+ 
     function changeBet (direction) {
       if (spinning) return;
       const newIndex = clamp(betIndex + direction, 0, BET_STEPS.length - 1);
@@ -579,19 +615,19 @@ function startGame () {
       playSound(direction > 0 ? "betUp" : "betDown");
       updateHud();
     }
-
+ 
     let spinSound = null;
-
+ 
     function spin () {
       if (spinning) return;
-
+ 
       const bet = BET_STEPS[betIndex];
       if (coins < bet) {
         message.text = "NOT ENOUGH COINS";
         message.color = rgb(255, 90, 90);
         return;
       }
-
+ 
       coins -= bet;
       updateHud();
       spinning = true;
@@ -600,10 +636,10 @@ function startGame () {
       spinSound = playSound("spin", {
         loop: true
       });
-
+ 
       // decide the result first
       const reels = [randomSymbol(), randomSymbol(), randomSymbol()];
-
+ 
       for (let i = 0; i < 3; i++) {
         const flicker = loop(0.05, () => showSymbol(i, randomSymbol()));
         wait(1 + i * 0.7, () => {
@@ -612,23 +648,23 @@ function startGame () {
           playSound("reelStop");
         });
       }
-
+ 
       // once the last reel has stopped, pay out
       wait(2.5, () => finish(reels, bet));
     }
-
+ 
     function finish (reels, bet) {
       spinning = false;
       if (spinSound) {
         spinSound.stop();
         spinSound = null;
       }
-
+ 
       const result = getPayout(reels);
       const winnings = result.times * bet;
       coins += winnings;
       winText.text = "LAST WIN: " + winnings;
-
+ 
       if (winnings > 0) {
         message.text = result.text + "  +" + winnings;
         message.color = rgb(255, 214, 102);
@@ -637,7 +673,7 @@ function startGame () {
         message.color = rgb(255, 90, 160);
       }
       playSound(result.sound);
-
+ 
       // if you are broke, here is a free refill
       if (coins < BET_STEPS[0]) {
         coins += 20;
@@ -645,26 +681,34 @@ function startGame () {
       }
       updateHud();
     }
-
+ 
     //buttons
     makeButton("SPIN", 450, 400, 300, 50, rgb(236, 64, 160), spin);
     makeButton("-", 350, 460, 50, 44, rgb(60, 60, 120), () => changeBet(-1));
     makeButton("+", 550, 460, 50, 44, rgb(60, 60, 120), () => changeBet(1));
-    onKeyPress("space", spin);
-
+    onButtonPress("enter", spin);
+ 
+    // change the bet with left/right or the controller d-pad
+    onButtonPress("moveLeft", () => changeBet(-1));
+    onButtonPress("moveRight", () => changeBet(1));
+ 
     makeButton("BACK", 80, 520, 130, 32, rgb(60, 60, 120), () => {
       if (!spinning) go("lobby"); // can't leave in the middle of a spin
     });
+    // back to the lobby with escape or the controller
+    onButtonPress("back", () => {
+      if (!spinning) go("lobby");
+    });
     makeMusicSwitch(790, 520);
   });
-
+ 
   // TCG Gacha Scene
   scene("tcg-gacha-scene", () => {
     let state = "idle";
     let packSprite = null;
     let seenCards = [];
     let index = 0;
-
+ 
     // Adds the coin text to the game
     const coinText = add([
       text("COINS:" + coins, {
@@ -674,27 +718,27 @@ function startGame () {
       color(255, 214, 102),
       z(100),
     ]);
-
+ 
     const machine = add([
       sprite("basic-machine"),
       pos(center()),
       anchor("center"),
       scale(1.7),
     ]);
-
+ 
     const capsules = machine.add([
       sprite("capsules"),
       pos(),
       anchor("center"),
     ]);
-
+ 
     const twist = machine.add([
       sprite("twist"),
       pos(0, 0),
       //rotate(),
       anchor("center"),
     ]);
-
+ 
     // Player presses enter to insert coin
     onButtonPress("enter", () => {
       // Starts the machine to spin and get pack
@@ -706,29 +750,29 @@ function startGame () {
         coins -= 10;
         coinText.text = "COINS: " + coins;
         state = "spinning";
-
+ 
         let timer = 0;
         const spinTime = 4;
-
+ 
         // Sounds of the capsules moving in the machine
         const shake = play("shake", {
           volume: 0.7,
         });
-
+ 
         // Animates machine to show capsule is being fetches
         const spin = onUpdate(() => {
           timer += dt();
-
+ 
           // Makes capsules shake when machine is played
           capsules.pos = vec2(rand(-2, 2), rand(-2, 2));
-
+ 
           // Checks if machine is done getting pack and stops animation
           if (timer >= spinTime) {
             spin.cancel();
-
+ 
             twist.angle = 0;
             capsules.pos = vec2(0, 0);
-
+ 
             // Pack shows at the center of the screen
             packSprite = add([
               sprite("spacePack"),
@@ -737,28 +781,28 @@ function startGame () {
               scale(0.8),
               z(10),
             ]);
-
+ 
             // Changes state to open pack
             state = "ready";
           }
         });
         return;
       }
-
+ 
       // Player opens the pack and reveals the stack of cards
       if (state === "ready") {
         play("rip", {
           volume: 0.8
         });
-
+ 
         // Makes sure previous pack is gone
         if (packSprite) {
           destroy(packSprite);
           packSprite = null;
         }
-
+ 
         let pack = getPack();
-
+ 
         for (let i = 0; i < pack.length; i++) {
           const card = add([
             sprite(pack[i].card),
@@ -770,15 +814,15 @@ function startGame () {
           card.hidden = i > index;
           seenCards.push(card);
         }
-
+ 
         state = "reveal"
         return;
       }
-
+ 
       // Go through each card to see what player got
       if (state === "reveal") {
         index += 1;
-
+ 
         if (index < seenCards.length) {
           for (let i = 0; i < seenCards.length; i++) {
             seenCards[i].hidden = i > index;
@@ -791,27 +835,27 @@ function startGame () {
         }
         return;
       }
-
+ 
       // Resets pack and cards for next gacha
       if (state === "end") {
         for (let i = 0; i < seenCards.length; i++) {
           destroy(seenCards[i]);
         }
-
+ 
         seenCards = [];
         index = 0;
         state = "idle";
       }
-
+ 
     });
-
+ 
     // Sends player back to lobby
     onButtonPress("back", () => {
       go("lobby");
     });
-
+ 
   });
-
+ 
   // Claw Machine Scene
   scene("claw-machine-scene", () => {
     const FLOOR = 315; // bottom of the glass in the machine
@@ -828,7 +872,7 @@ function startGame () {
     let grabStartY = 0; // box's height when the claw grabs it
     let grabbed = null; // box being grabbed
     let dropped = null; // box falling into chute
-
+ 
     // claw machine background
     add([
       sprite("claw_bg"),
@@ -891,11 +935,11 @@ function startGame () {
     // tries to grab a box
     function tryGrab () {
       claw_tries++;
-
+ 
       const under = get("box")
         .filter((b) => Math.abs(b.pos.x - claw.pos.x) < 25)
         .sort((a, b) => a.pos.y - b.pos.y);
-
+ 
       if (claw_tries > 1 && under.length > 0 && rand() < 0.4) {
         grabbed = under[0];
         grabStartY = grabbed.pos.y;
@@ -922,7 +966,7 @@ function startGame () {
         }
       });
     }
-
+ 
     function release () {
       dropped = grabbed; // remember picked box
       grabbed = null; // has not grabbed anything yet
@@ -930,11 +974,11 @@ function startGame () {
       mode = "drop"; // box is dropping
       won_boxes++;
     }
-
+ 
     // limits claw to left and right wall of machine
     onUpdate(() => {
       claw.pos.x = clamp(claw.pos.x, LEFT_WALL, RIGHT_WALL);
-
+ 
       if (mode === "return") {
         claw.move(-SPEED, 0);
         if (claw.pos.x <= CHUTE) {
@@ -945,14 +989,14 @@ function startGame () {
         if (dropped.pos.y >= FLOOR + 10) { // box reaches the chute
           destroy(dropped);
           mode = "done"; // only runs once
-
+ 
           add([
             sprite("claw_box"),
             pos(387, 450),
             anchor("bot"),
             scale(0.6)
           ]);
-
+ 
           let prize = choose(SKINS);
           if (won_boxes > 5 && rand() < 0.03) { // golden duck rand
             prize = "golden_duck";
@@ -960,7 +1004,7 @@ function startGame () {
           wait(0.6, () => go("blind-box-reveal", prize));
         }
       }
-
+ 
       // box rises with the claw, then rides at carry height
        if (grabbed && mode === "up") {
         grabbed.pos.x = claw.pos.x;
@@ -991,7 +1035,7 @@ function startGame () {
         drop_claw();
       }
     });
-
+ 
     onButtonPress("back", () => go("lobby"));
   });
   // reveal of the blind box
@@ -1013,7 +1057,7 @@ function startGame () {
     
     let opened = false // if the box has been opened or not
     
-    onKeyPress("space", () => {
+    onButtonPress("enter", () => {
       if (opened) {
         return; // can only open the box once
       }
@@ -1036,7 +1080,7 @@ function startGame () {
     });
     
     // e to equip the skin
-    onKeyPress("e", () => {
+    onButtonPress("equip", () => {
       if (!opened) {
         return; // only after opening
       } 
@@ -1044,9 +1088,9 @@ function startGame () {
       equipped = prize;
       go("claw-machine-scene");
     });
-
+ 
     // c just saves the skin
-    onKeyPress("s", () => {
+    onButtonPress("save", () => {
       if (!opened) {
         return; // only after opening
       } 
@@ -1095,7 +1139,7 @@ function startGame () {
       book.frame = page;
       cards.forEach((c) => destroy(c)); // clears old page cards
       cards = [];
-
+ 
       if (page === 1) place_card(0, RIGHT_SLOT); // first page has one sleeve
       if (page >= 2 && page <= 8) { // spreads have two sleeves
         place_card(2 * page - 3, LEFT_SLOT);
@@ -1110,7 +1154,7 @@ function startGame () {
         show_page();
       }
     });
-
+ 
     // previous page
     onButtonPress("moveLeft", () => {
       if (page > 0) {
@@ -1118,10 +1162,10 @@ function startGame () {
         show_page();
       }
     });
-
+ 
     // back to wherever the book was opened from
     onButtonPress("back", () => go(returnTo));
-
+ 
     show_page();
   });
   
@@ -1134,7 +1178,7 @@ function startGame () {
     const ceiling = -60;
     
     let score = 0;
-
+ 
     // display score
     const scoreLabel = add([
       text(score.toString(), {
@@ -1145,7 +1189,7 @@ function startGame () {
       fixed(),
       z(1000),
     ]);
-
+ 
     function addScore () {
       score++;
       scoreLabel.text = score.toString();
@@ -1160,16 +1204,16 @@ function startGame () {
       area({ isSensor: true}),
       body(),
     ]);
-
+ 
     // check for fall 
     duck.onUpdate(() => {
       if (duck.pos.y >= height() || duck.pos.y <= ceiling) {
         go("lose", score);
       }
     });
-
+ 
     // jump 
-   onKeyPress("space", () => {
+   onButtonPress("enter", () => {
      console.log("space pressed");
      duck.jump(jumpForce);
     });
@@ -1197,21 +1241,21 @@ function startGame () {
         offscreen({ destroy: true}),
         "pipe",
       ];
-
+ 
       // add top pipe
       add(makePipe(0, h1));
-
+ 
       // add bottom pipe
       add([
         ...makePipe(h1 + pipeOpen, h2),
         {passed: false},
       ]);
     }
-
+ 
     duck.onCollide("pipe", () => {
       go("lose", score);
     });
-
+ 
   //score mechansim
     onUpdate("pipe", (p) => {
       if (p.pos.x + p.width <= duck.pos.x && p.passed === false) {
@@ -1225,16 +1269,16 @@ function startGame () {
         destroy(flower);
         scoreLabel.text = score.toString();
     });
-
+ 
     // spawn pipe
     loop(2, spawnPipe);
     
-
+ 
      // spawn flowers
     loop(3.5, () => {
     const x = width() + 24;
      const y = rand(height() / 2 - 100, height() / 2 + 100);
-
+ 
     add([
         sprite("flower"),
         pos(x, y),
@@ -1245,11 +1289,11 @@ function startGame () {
         offscreen({ destroy: true }),
         "flower",
     ]);
-
+ 
 });
     
     });
-
+ 
   scene("lose", (score) => {
     add([
       sprite("duck"),
@@ -1257,7 +1301,7 @@ function startGame () {
       scale(3),
       anchor("center"),
     ]);
-
+ 
     // display score
     add([
       text(score),
@@ -1265,7 +1309,7 @@ function startGame () {
       scale(3),
       anchor("center"),
     ]);
-
+ 
     //play again
     add([
       text("press space to play again, or escape to leave"),
@@ -1275,12 +1319,12 @@ function startGame () {
     ]);
     
       wait(0.2, () => {
-      onKeyPress("space", () => go("duckman-machine-scene"));
-      onKeyPress("escape", () => go("lobby"));
+      onButtonPress("enter", () => go("duckman-machine-scene"));
+      onButtonPress("back", () => go("lobby"));
     });
-
+ 
   }); 
-
+ 
   go("start"); 
-
+ 
 } 
