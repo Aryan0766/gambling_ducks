@@ -159,6 +159,7 @@ function startGame () {
   let coins = 100; // base coins player starts out with
   let music = null; // bg music
   let won_boxes = 0; // boxes won from the claw machine
+  let claw_tries = 0; // total drops the first one always misses
   let collection = []; // aquired/saved skins
   let equipped = null; // current skin of the duck
 
@@ -813,18 +814,18 @@ function startGame () {
 
   // Claw Machine Scene
   scene("claw-machine-scene", () => {
-    const TOP = 137; // where the claw is hanging
     const FLOOR = 315; // bottom of the glass in the machine
     const LEFT_WALL = 345; // furthest left the claw can go
     const RIGHT_WALL = 555; // furthest right the claw can go
     const SPEED = 170; // speed of claw moving
-    const BOTTOM = FLOOR - 47; // lowest the claw goes
     const CHUTE = 355; // the dropped prize goes here
     const RAIL_Y = 137; // where the claw sits on the rail
     const CARRY_Y = 200; // how high a box rides with the claw when grabbed
     const CLAW_COST = 10 // coins per claw machine play
+    const DROPS_PER_TURN = 2; // drops you get for each payment
+    let drops_left = 0; // drops left in this turn
+    let mode = "idle"; // idle = waiting for the player to pay
     let grabStartY = 0; // box's height when the claw grabs it
-    let mode = "move"; // mode of the claw, move, up, down, return, drop and done
     let grabbed = null; // box being grabbed
     let dropped = null; // box falling into chute
 
@@ -837,11 +838,20 @@ function startGame () {
     ]);
     
     // shows available coins the player can use
-    const coin_text = add([
+    const coinText = add([
       text("COINS: "+ coins, {size: 16}),
       pos(20, 20),
       color(255, 214, 102),
       z(100)
+    ]);
+    
+    // tells the player what to do
+    const infoText = add([
+      text("ENTER: PLAY (10 COINS)   ESC: EXIT", { size: 14 }),
+      pos(450, 515),
+      anchor("center"),
+      color(255, 214, 102),
+      z(100),
     ]);
     
     // rand placement of blind boxes
@@ -880,16 +890,19 @@ function startGame () {
     }
     // tries to grab a box
     function tryGrab () {
+      claw_tries++;
+
       const under = get("box")
         .filter((b) => Math.abs(b.pos.x - claw.pos.x) < 25)
         .sort((a, b) => a.pos.y - b.pos.y);
 
-      if (under.length > 0 && rand() < 0.4) {
+      if (claw_tries > 1 && under.length > 0 && rand() < 0.4) {
         grabbed = under[0];
         grabStartY = grabbed.pos.y;
       }
       claw.play("grab", { onEnd: () => wait(0.1, rise_claw) });
     }
+    
     // rises with picked boxes
     function rise_claw () {
       mode = "up";
@@ -899,7 +912,12 @@ function startGame () {
             mode = "return";
           } else {
             claw.frame = 0;
-            mode = "move";
+            if (drops_left > 0) {
+              mode = "move"; // try again, same turn
+            } else {
+              mode = "idle"; // turn over, pay to play again
+              infoText.text = "ENTER: PLAY (10 COINS)   ESC: EXIT";
+            }
           }
         }
       });
@@ -953,16 +971,25 @@ function startGame () {
     });
     
     onButtonPress("enter", () => {
-      if (mode !== "move") {
+      // pay once for 2 drops
+      if (mode === "idle") {
+        if (coins < CLAW_COST) {
+          infoText.text = "NOT ENOUGH COINS";
+          return;
+        }
+        coins -= CLAW_COST;
+        coinText.text = "COINS: " + coins;
+        drops_left = DROPS_PER_TURN;
+        mode = "move";
+        infoText.text = "DROPS LEFT: " + drops_left;
         return;
       }
-      if (coins < CLAW_COST) {
-        coin_text.text = "NOT ENOUGH COINS";
-        return;
+      // dropping the claw during a turn
+      if (mode === "move") {
+        drops_left--;
+        infoText.text = "DROPS LEFT: " + drops_left;
+        drop_claw();
       }
-      coins -= CLAW_COST;
-      coin_text.text = "COINS: " + coins;
-      drop_claw();
     });
 
     onButtonPress("back", () => go("lobby"));
