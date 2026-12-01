@@ -21,6 +21,7 @@ function startGame () {
       save: { keyboard: ["s"], gamepad: [] },
       book: { keyboard: ["b"], gamepad: [] },
       music: { keyboard: ["m"], gamepad: [] },
+      help: { keyboard: ["h"], gamepad: [] },
     }
   });
 
@@ -206,6 +207,9 @@ function startGame () {
   let claw_tries = 0; // total drops the first one always misses
   let collection = ["default_duck"]; // aquired/saved skins, the default card is always here
   let equipped = null; // current skin of the duck
+  let helpOpen = false; // is the how-to-play pop-up showing right now?
+  let seenHelp = false; // the pop-up opens by itself the first time only
+  let helpOpenedAt = 0; // when it opened (so the same key press that opened it can't close it)
 
   // TCG Variables
   const commonCard = 0.65;
@@ -264,13 +268,13 @@ function startGame () {
   // sounds
 
   const SOUND_FILES = {
-    spin: "",
+    spin: "sounds/spinstudio-arcade-sound.mp3",
     reelStop: "",
     win: "sounds/money-soundfx.mp3",
     jackpot: "sounds/here-come-the-money-casinoze.mp3",
     lose: "sounds/downer_noise.mp3",
-    betUp: "",
-    betDown: "",
+    betUp: "sounds/bet-button-up.mp3",
+    betDown: "sounds/bet-button-down.mp3",
   };
 
   // load all sound files
@@ -346,6 +350,56 @@ function startGame () {
     track.onClick(toggle);
     onButtonPress("music", toggle);
     refresh();
+  }
+
+  // HOW TO PLAY pop-up: a dark cover + a box with the instructions.
+  // everything in it has the tag "help", so hideHelp() can remove it all at once.
+  // to change the instructions, edit the two lists below.
+  const HELP_CONTROLS = [
+    "WALK: ARROWS / WASD / STICK / D-PAD",
+    "USE A MACHINE: SPACE / ENTER / A",
+    "BACK: ESC OR B BUTTON     MUSIC: M",
+    "COLLECTION BOOK: B KEY OR L2     HELP: H",
+  ];
+  const HELP_GAMES = [
+    "DUCK SLOTS: SPIN, LEFT/RIGHT = BET",
+    "3 DUCKS x25   3 SAME x5   PAIR = BET BACK",
+    "TCG GACHA: ENTER = 10 COINS, OPEN PACK",
+    "CLAW: ENTER = 10 COINS FOR 2 DROPS",
+    "DUCKMAN: SPACE = FLAP, AVOID THE PIPES",
+  ];
+
+  function showHelp () {
+    if (helpOpen) return;
+    helpOpen = true;
+    helpOpenedAt = time();
+
+    // dark cover over the whole screen (clicking it closes the pop-up)
+    const cover = add([rect(900, 540), pos(0, 0), color(0, 0, 0), opacity(0.75), z(500), area(), "help"]);
+    cover.onClick(hideHelp);
+
+    // the box
+    add([rect(840, 460), pos(450, 270), anchor("center"), color(25, 20, 70), outline(4, rgb(255, 80, 200)), z(501), "help"]);
+    add([text("HOW TO PLAY", { size: 28 }), pos(450, 85), anchor("center"), color(255, 80, 200), z(502), "help"]);
+
+    let y = 140;
+    for (const line of HELP_CONTROLS) {
+      add([text(line, { size: 14 }), pos(450, y), anchor("center"), color(90, 220, 255), z(502), "help"]);
+      y += 30;
+    }
+    y += 20; // a gap between controls and games
+    for (const line of HELP_GAMES) {
+      add([text(line, { size: 14 }), pos(450, y), anchor("center"), color(255, 214, 102), z(502), "help"]);
+      y += 30;
+    }
+    add([text("PRESS SPACE / A / ESC OR CLICK TO CLOSE", { size: 12 }), pos(450, 480), anchor("center"), color(255, 255, 255), z(502), "help"]);
+  }
+
+  function hideHelp () {
+    if (!helpOpen) return;
+    if (time() - helpOpenedAt < 0.3) return; // ignore the key press that just opened it
+    destroyAll("help");
+    helpOpen = false;
   }
 
   // the neon signs
@@ -466,15 +520,26 @@ function startGame () {
 
     add([sprite("pack"), pos(450, 300), anchor("center"), scale(0.45)]);
 
+    helpOpen = false; // a fresh scene starts with the pop-up closed
     makeButton("PLAY", 450, 490, 200, 50, rgb(236, 64, 160), () => {
+      if (helpOpen) return; // pop-up is open: ignore
       startMusic();
       go("lobby");
     });
-    // play with enter/space or the controller
+    // play with enter/space or the controller (or close the pop-up if it is open)
     onButtonPress("enter", () => {
+      if (helpOpen) { hideHelp(); return; }
       startMusic();
       go("lobby");
     });
+    // HOW TO PLAY button + H key
+    makeButton("HOW TO PLAY", 160, 500, 250, 36, rgb(60, 60, 120), () => {
+      if (!helpOpen) showHelp();
+    });
+    onButtonPress("help", () => {
+      if (helpOpen) hideHelp(); else showHelp();
+    });
+    onButtonPress("back", () => hideHelp());
     makeMusicSwitch(790, 500);
   });
 
@@ -483,6 +548,7 @@ function startGame () {
   // lobby
 
   scene("lobby", () => {
+    helpOpen = false; // a fresh scene starts with the pop-up closed
     // back wall
     add([rect(900, 230), pos(0, 0), color(25, 20, 70)]);
     add([rect(900, 8), pos(0, 0), color(90, 220, 255)]);
@@ -542,6 +608,7 @@ function startGame () {
       const stick = getGamepadStick("left");
       if (Math.abs(stick.x) > 0.3) dx = Math.sign(stick.x);
       if (Math.abs(stick.y) > 0.3) dy = Math.sign(stick.y);
+      if (helpOpen) { dx = 0; dy = 0; } // the duck stands still while the pop-up is open
 
       duck.pos.x = clamp(duck.pos.x + dx * 200 * dt(), 30, 870);
       duck.pos.y = clamp(duck.pos.y + dy * 200 * dt(), 420, 505);
@@ -566,15 +633,36 @@ function startGame () {
     });
 
     onButtonPress("enter", () => {
+      if (helpOpen) { hideHelp(); return; } // close the pop-up first
       if (near) near.action();
     });
 
-    makeButton("BACK", 80, 520, 130, 32, rgb(60, 60, 120), () => go("start"));
-    // back to the start screen with escape or the controller
-    onButtonPress("back", () => go("start"));
+    makeButton("BACK", 80, 520, 130, 32, rgb(60, 60, 120), () => {
+      if (!helpOpen) go("start");
+    });
+    // back to the start screen with escape or the controller (or close the pop-up)
+    onButtonPress("back", () => {
+      if (helpOpen) { hideHelp(); return; }
+      go("start");
+    });
+    // HELP button + H key open the how-to-play pop-up again
+    makeButton("HELP", 215, 520, 100, 32, rgb(60, 60, 120), () => {
+      if (!helpOpen) showHelp();
+    });
+    onButtonPress("help", () => {
+      if (helpOpen) hideHelp(); else showHelp();
+    });
     makeMusicSwitch(790, 520);
       // b opens the collection book
-    onButtonPress("book", () => go("collection", 0));
+    onButtonPress("book", () => {
+      if (!helpOpen) go("collection", 0);
+    });
+
+    // the pop-up opens by itself the first time the player reaches the casino floor
+    if (!seenHelp) {
+      seenHelp = true;
+      showHelp();
+    }
   });
 
   // slots
