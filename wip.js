@@ -373,7 +373,7 @@ function startGame () {
     "WALK: ARROWS / WASD / STICK / D-PAD",
     "USE A MACHINE: SPACE / ENTER / A",
     "BACK: ESC OR B BUTTON     MUSIC: M",
-    "COLLECTION BOOK: B KEY OR L2     HELP: H",
+    "COLLECTION BOOK: B KEY OR L2     HELP: H OR R",
   ];
   const HELP_GAMES = [
     "DUCK SLOTS: SPIN, LEFT/RIGHT = BET",
@@ -388,7 +388,7 @@ function startGame () {
     "MOVE CLAW: LEFT/RIGHT, A/D OR D-PAD",
     "PAY 10 COINS: SPACE / ENTER / A",
     "DROP CLAW: SPACE / ENTER / DOWN",
-    "BACK TO LOBBY: ESC OR B     HELP: H",
+    "BACK TO LOBBY: ESC OR B     HELP: H OR R",
   ];
   const CLAW_HELP_GAMES = [
     "EACH TURN GIVES YOU 2 DROPS",
