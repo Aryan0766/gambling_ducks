@@ -159,7 +159,7 @@ function startGame () {
         from: 0,
         to: 5,
         loop: true,
-        speed: 3.5
+        speed: 4
       }, // standing still
       left: {
         from: 6,
@@ -303,6 +303,7 @@ function startGame () {
     goldenDuck: "sounds/golden_duck.mp3", // rare golden duck
     pageFlip: "sounds/page_flip.mp3", // collection book page turn
     equipClick: "sounds/equip_click.mp3", // equipping a skin
+    letsGoGambling: "sounds/lets_go_gambling.mp3", // going from the start screen to the lobby
   };
 
   // load all sound files
@@ -579,11 +580,13 @@ function startGame () {
     if (musicOn) startMusic(); // music is on by default on the start page
     makeButton("PLAY", 450, 490, 200, 50, rgb(236, 64, 160), () => {
       if (helpOpen) return; // pop-up is open: ignore
+      playSound("letsGoGambling", { volume: 0.35 });
       go("lobby");
     });
     // play with enter/space or the controller (or close the pop-up if it is open)
     onButtonPress("enter", () => {
       if (helpOpen) { hideHelp(); return; }
+      playSound("letsGoGambling", { volume: 0.35 });
       go("lobby");
     });
     // HOW TO PLAY button + H key
