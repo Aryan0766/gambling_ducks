@@ -47,6 +47,7 @@ function startGame () {
     equip: 4, // Y
     book: 8,  // L2
     music: 9, // R2
+    help: 7 // R
   };
 
   function readDpad () {
@@ -203,6 +204,7 @@ function startGame () {
 
   let coins = 100; // base coins player starts out with
   let music = null; // bg music
+  let musicOn = true; // what the player picked on the music switch (on by default)
   let won_boxes = 0; // boxes won from the claw machine
   let claw_tries = 0; // total drops the first one always misses
   let collection = ["default_duck"]; // aquired/saved skins, the default card is always here
@@ -275,6 +277,17 @@ function startGame () {
     lose: "sounds/downer_noise.mp3",
     betUp: "sounds/bet-button-up.mp3",
     betDown: "sounds/bet-button-down.mp3",
+    coinInsert: "sounds/coin_insert.mp3", // paying for a claw turn
+    clawMove: "sounds/claw_move.mp3", // loops while steering the claw
+    clawDrop: "sounds/claw_drop.mp3", // claw going down
+    clawGrab: "sounds/claw_grab.mp3", // claw closing
+    clawMiss: "sounds/claw_miss.mp3", // came up empty
+    prizeDrop: "sounds/prize_drop.mp3", // box lands in the chute
+    boxOpen: "sounds/box_open.mp3", // opening the blind box
+    skinReveal: "sounds/skin_reveal.mp3", // normal skin shows up
+    goldenDuck: "sounds/golden_duck.mp3", // rare golden duck
+    pageFlip: "sounds/page_flip.mp3", // collection book page turn
+    equipClick: "sounds/equip_click.mp3", // equipping a skin
   };
 
   // load all sound files
@@ -344,6 +357,7 @@ function startGame () {
     function toggle () {
       if (music) stopMusic();
       else startMusic();
+      musicOn = music !== null; // remember the choice for the other screens
       refresh();
     }
 
@@ -369,7 +383,22 @@ function startGame () {
     "DUCKMAN: SPACE = FLAP, AVOID THE PIPES",
   ];
 
-  function showHelp () {
+  // instructions for the claw machine pop-up
+  const CLAW_HELP_CONTROLS = [
+    "MOVE CLAW: LEFT/RIGHT, A/D OR D-PAD",
+    "PAY 10 COINS: SPACE / ENTER / A",
+    "DROP CLAW: SPACE / ENTER / DOWN",
+    "BACK TO LOBBY: ESC OR B     HELP: H",
+  ];
+  const CLAW_HELP_GAMES = [
+    "EACH TURN GIVES YOU 2 DROPS",
+    "GRAB A BOX AND IT FALLS IN THE CHUTE",
+    "OPEN IT FOR A RANDOM DUCK SKIN",
+    "RARE GOLDEN DUCK = +30 COINS",
+  ];
+  let seenClawHelp = false; // claw pop-up opens by itself the first time only
+
+  function showHelp (controls = HELP_CONTROLS, games = HELP_GAMES) {
     if (helpOpen) return;
     helpOpen = true;
     helpOpenedAt = time();
@@ -383,12 +412,12 @@ function startGame () {
     add([text("HOW TO PLAY", { size: 28 }), pos(450, 85), anchor("center"), color(255, 80, 200), z(502), "help"]);
 
     let y = 140;
-    for (const line of HELP_CONTROLS) {
+    for (const line of controls) {
       add([text(line, { size: 14 }), pos(450, y), anchor("center"), color(90, 220, 255), z(502), "help"]);
       y += 30;
     }
     y += 20; // a gap between controls and games
-    for (const line of HELP_GAMES) {
+    for (const line of games) {
       add([text(line, { size: 14 }), pos(450, y), anchor("center"), color(255, 214, 102), z(502), "help"]);
       y += 30;
     }
@@ -521,15 +550,14 @@ function startGame () {
     add([sprite("pack"), pos(450, 300), anchor("center"), scale(0.45)]);
 
     helpOpen = false; // a fresh scene starts with the pop-up closed
+    if (musicOn) startMusic(); // music is on by default on the start page
     makeButton("PLAY", 450, 490, 200, 50, rgb(236, 64, 160), () => {
       if (helpOpen) return; // pop-up is open: ignore
-      startMusic();
       go("lobby");
     });
     // play with enter/space or the controller (or close the pop-up if it is open)
     onButtonPress("enter", () => {
       if (helpOpen) { hideHelp(); return; }
-      startMusic();
       go("lobby");
     });
     // HOW TO PLAY button + H key
@@ -980,6 +1008,27 @@ function startGame () {
     let grabStartY = 0; // box's height when the claw grabs it
     let grabbed = null; // box being grabbed
     let dropped = null; // box falling into chute
+    let moveSound = null; // the humming sound while steering
+    helpOpen = false; // a fresh scene starts with the pop-up closed
+
+    // shows the claw machine instructions
+    function clawHelp () {
+      showHelp(CLAW_HELP_CONTROLS, CLAW_HELP_GAMES);
+    }
+
+    // stops the steering hum
+    function stopMoveSound () {
+      if (moveSound) {
+        moveSound.stop();
+        moveSound = null;
+      }
+    }
+
+    // leaves the claw machine
+    function leaveClaw () {
+      stopMoveSound();
+      go("lobby");
+    }
 
     // claw machine background
     add([
@@ -999,7 +1048,7 @@ function startGame () {
     
     // tells the player what to do
     const infoText = add([
-      text("ENTER: PLAY (10 COINS)   ESC: EXIT", { size: 14 }),
+      text("ENTER: PLAY (10 COINS)   H: HELP", { size: 14 }),
       pos(450, 515),
       anchor("center"),
       color(255, 214, 102),
@@ -1026,18 +1075,19 @@ function startGame () {
     ]);
     // claw moves left or right
     onButtonDown("moveLeft", () => {
-      if (mode === "move") {
+      if (mode === "move" && !helpOpen) {
         claw.move(-SPEED, 0)
       }
     });
     onButtonDown("moveRight", () => {
-      if (mode === "move") {
+      if (mode === "move" && !helpOpen) {
         claw.move(SPEED, 0)
       }
     });
     // to drop the claw
     function drop_claw () {
       mode = "down";
+      playSound("clawDrop");
       claw.play("drop", { onEnd: () => wait(0.1, tryGrab) });
     }
     // tries to grab a box
@@ -1052,6 +1102,7 @@ function startGame () {
         grabbed = under[0];
         grabStartY = grabbed.pos.y;
       }
+      playSound("clawGrab");
       claw.play("grab", { onEnd: () => wait(0.1, rise_claw) });
     }
     
@@ -1064,11 +1115,12 @@ function startGame () {
             mode = "return";
           } else {
             claw.frame = 0;
+            playSound("clawMiss");
             if (drops_left > 0) {
               mode = "move"; // try again, same turn
             } else {
               mode = "idle"; // turn over, pay to play again
-              infoText.text = "ENTER: PLAY (10 COINS)   ESC: EXIT";
+              infoText.text = "ENTER: PLAY (10 COINS)   H: HELP";
             }
           }
         }
@@ -1087,6 +1139,15 @@ function startGame () {
     onUpdate(() => {
       claw.pos.x = clamp(claw.pos.x, LEFT_WALL, RIGHT_WALL);
 
+      // hum only while the player is steering
+      const steering = mode === "move" && !helpOpen &&
+        (isButtonDown("moveLeft") || isButtonDown("moveRight"));
+      if (steering && !moveSound) {
+        moveSound = playSound("clawMove", { loop: true, volume: 0.6 });
+      } else if (!steering) {
+        stopMoveSound();
+      }
+
       if (mode === "return") {
         claw.move(-SPEED, 0);
         if (claw.pos.x <= CHUTE) {
@@ -1097,6 +1158,7 @@ function startGame () {
         if (dropped.pos.y >= FLOOR + 10) { // box reaches the chute
           destroy(dropped);
           mode = "done"; // only runs once
+          playSound("prizeDrop");
 
           add([
             sprite("claw_box"),
@@ -1124,6 +1186,10 @@ function startGame () {
     
     // pays for a turn, then drops the claw
     function claw_button () {
+      if (helpOpen) {
+        hideHelp(); // close the pop-up first
+        return;
+      }
       // pay once for 2 drops
       if (mode === "idle") {
         if (coins < CLAW_COST) {
@@ -1131,6 +1197,7 @@ function startGame () {
           return;
         }
         coins -= CLAW_COST;
+        playSound("coinInsert");
         coinText.text = "COINS: " + coins;
         drops_left = DROPS_PER_TURN;
         mode = "move";
@@ -1147,8 +1214,32 @@ function startGame () {
 
     onButtonPress("enter", claw_button);
     onButtonPress("moveDown", claw_button); // down arrow / d-pad down
- 
-    onButtonPress("back", () => go("lobby"));
+
+    // back to the lobby with escape or the controller (or close the pop-up)
+    onButtonPress("back", () => {
+      if (helpOpen) {
+        hideHelp();
+        return;
+      }
+      leaveClaw();
+    });
+
+    // BACK and HELP buttons on screen, H key toggles the pop-up
+    makeButton("BACK", 75, 515, 110, 32, rgb(60, 60, 120), () => {
+      if (!helpOpen) leaveClaw();
+    });
+    makeButton("HELP", 825, 515, 110, 32, rgb(60, 60, 120), () => {
+      if (!helpOpen) clawHelp();
+    });
+    onButtonPress("help", () => {
+      if (helpOpen) hideHelp(); else clawHelp();
+    });
+
+    // the pop-up opens by itself the first time
+    if (!seenClawHelp) {
+      seenClawHelp = true;
+      clawHelp();
+    }
   });
   // reveal of the blind box
   scene("blind-box-reveal", (prize) => {
@@ -1174,6 +1265,7 @@ function startGame () {
         return; // can only open the box once
       }
       opened = true; // marking it open 
+      playSound("boxOpen");
       // get rid of the box to show aquired skins
       destroy(box);
       add([
@@ -1185,8 +1277,10 @@ function startGame () {
       // if the opened skin is golden give bonus coins
       if (prize === "golden_duck") {
         coins += 30;
+        wait(0.3, () => playSound("goldenDuck"));
         instText.text = "RARE! +30 COINS E: EQUIP   S: SAVE TO COLLECTION";
       } else {
+        wait(0.3, () => playSound("skinReveal"));
         instText.text = "E: EQUIP   S: SAVE TO COLLECTION";
       }
     });
@@ -1198,6 +1292,7 @@ function startGame () {
       } 
       collection.push(prize); // save it 
       equipped = prize;
+      playSound("equipClick");
       go("claw-machine-scene");
     });
 
@@ -1331,16 +1426,20 @@ function startGame () {
     // next spot
     onButtonPress("moveRight", () => {
       if (spot < BACK_COVER) {
+        const before = book.frame;
         spot++;
         show_page();
+        if (book.frame !== before) playSound("pageFlip"); // only when the page turns
       }
     });
  
     // previous spot
     onButtonPress("moveLeft", () => {
       if (spot > 0) {
+        const before = book.frame;
         spot--;
         show_page();
+        if (book.frame !== before) playSound("pageFlip"); // only when the page turns
       }
     });
     
@@ -1351,6 +1450,7 @@ function startGame () {
         return; // nothing to equip here
       }
       equipped = collection[slot];
+      playSound("equipClick");
       show_page();
     });
  
