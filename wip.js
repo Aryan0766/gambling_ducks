@@ -83,6 +83,7 @@ function startGame () {
   loadSound("casino", "sounds/casino_ambiance.mp3");
   loadSound("rip", "sounds/rippingSound.MP3");
   loadSound("shake", "sounds/shakingSound.mp3");
+    loadSound("flap","sounds/flap.mp3")
 
   // loading claw machine assets
   loadSprite("blind_box", "blind_boxes/blind_box.png");
@@ -398,6 +399,14 @@ function startGame () {
     "RARE GOLDEN DUCK = +30 COINS",
   ];
   let seenClawHelp = false; // claw pop-up opens by itself the first time only
+  //for duckman machine
+   const DUCKMAN_HELP = [
+  "EARN POINTS TO EARN COINS",
+  "EACH FLOWER COLLECTED IS 2 POINTS",
+  "USE THE SPACE BAR OR A CONTROLLER TO JUMP",
+  ];
+  let seenDuckmanHelp = false; 
+
 
   function showHelp (controls = HELP_CONTROLS, games = HELP_GAMES) {
     if (helpOpen) return;
@@ -1461,21 +1470,59 @@ function startGame () {
     show_page();
   });
   
+   
   scene("duckman-machine-scene", () => {
     setGravity(1600);
+    
     const pipeOpen = 240;
     const pipeMin = 60;
     const jumpForce = 600;
     const speed = 160;
     const ceiling = -60;
     
+   function duckmanHelp () { 
+     showHelp(DUCKMAN_HELP, 
+    []);}
+    
+    add([
+    rect(width(), height()),
+    pos(0, 0),
+    color(110, 200, 255),
+    fixed(),
+    z(-10),
+    ]);
+    
+    // sun
+    add([
+      circle(50),
+      pos(width() - 120, 100),
+      anchor("center"),
+      color(255, 214, 102),
+      fixed(),
+      z(-9),
+    ]);
+    
+    add([
+  text("H/R on controller: HELP", { size: 12 }),
+  pos(20, 20),
+  color(255, 255, 255),
+  fixed(),
+  z(1000),
+]);
+    loadSound("hit","sounds/downer_noise.mp3")
+    loadSound("collect","sounds/coin.mp3")
+    
+     helpOpen = false;   // start with the pop-up closed
+
+  onButtonPress("help", () => {
+    if (helpOpen) hideHelp(); else duckmanHelp();
+  });
+    
     let score = 0;
 
     // display score
     const scoreLabel = add([
-      text(score.toString(), {
-        size: 45
-      }),
+      text(score.toString(), {size: 45}),
       anchor("center"),
       pos(width() / 2, 80),
       fixed(),
@@ -1485,12 +1532,13 @@ function startGame () {
     function addScore () {
       score++;
       scoreLabel.text = score.toString();
-     
     }
     
     //adds duck
+    const skin = equipped ? SKIN_SPRITES[equipped] : "duck";
+    
     const duck = add([
-      sprite("duck"),
+      sprite(skin, { frame: 17 }),
       pos(width() / 4, 0),
       scale(0.95),
       area({ isSensor: true}),
@@ -1499,15 +1547,23 @@ function startGame () {
 
     // check for fall 
     duck.onUpdate(() => {
-      if (duck.pos.y >= height() || duck.pos.y <= ceiling) {
-        go("lose", score);
-      }
-    });
+  if (helpOpen) {
+    duck.vel = vec2(0, 0);   // hold the duck in place
+    return;
+  }
+  if (duck.pos.y >= height() || duck.pos.y <= ceiling) {
+    go("lose", score);
+  }
+});
 
     // jump 
-   onButtonPress("enter", () => {
-     console.log("space pressed");
-     duck.jump(jumpForce);
+    let flapSound;
+
+    onButtonPress("enter", () => {
+  if (helpOpen) { hideHelp(); return; }
+  duck.jump(jumpForce);
+  if (flapSound) flapSound.stop();
+    flapSound = play("flap");
     });
     
     // calculate pipe positions
@@ -1526,7 +1582,7 @@ function startGame () {
       const makePipe = (posY, h) => [
         pos(width(), posY),
         rect(64, h),
-        color(75, 32, 94),
+        color(rgb(111, 0, 148)),
         outline(4),
         area({isSensor: true }),
         move(LEFT, speed),
@@ -1544,7 +1600,9 @@ function startGame () {
       ]);
     }
 
-    duck.onCollide("pipe", () => {
+    duck.onCollide("pipe", () => { 
+      if (flapSound) flapSound.stop();
+      play("hit");
       go("lose", score);
     });
 
@@ -1560,6 +1618,7 @@ function startGame () {
         score += 2;
         destroy(flower);
         scoreLabel.text = score.toString();
+       playSound("collect");
     });
 
     // back to the lobby
@@ -1584,14 +1643,15 @@ function startGame () {
         offscreen({ destroy: true }),
         "flower",
     ]);
-
+  
 });
     
     });
-
+  
   scene("lose", (score) => {
+    coins += score;  
     add([
-      sprite("duck"),
+      sprite("duck", { frame: 16 }),
       pos(width() / 2, height() / 2 - 108),
       scale(3),
       anchor("center"),
@@ -1604,6 +1664,14 @@ function startGame () {
       scale(3),
       anchor("center"),
     ]);
+    
+    //coins
+    add([
+    text("+" + score + " COINS" + "                                   COINS TOTAL: " + coins, { size: 16 }),
+    pos(width() / 2, height() / 2 + 170),
+    anchor("center"),
+    color(255, 214, 102),
+  ]);
 
     //play again
     add([
@@ -1618,8 +1686,10 @@ function startGame () {
       onButtonPress("back", () => go("lobby"));
     });
 
+
   }); 
 
   go("start"); 
 
 }
+
