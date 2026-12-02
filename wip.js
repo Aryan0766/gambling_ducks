@@ -1086,7 +1086,7 @@ function startGame () {
     
     // rand placement of blind boxes, but never too close to another box
     const BOX_COUNT = 12; // how many boxes in the machine
-    const MIN_GAP = 22; // closest two boxes can be
+    const MIN_GAP = 18; // closest two boxes can be
     const boxSpots = []; // where boxes have been placed so far
     for (let i = 0; i < BOX_COUNT; i++) {
       let spot = vec2(rand(383, 557), FLOOR - rand(0, 45));
@@ -1135,10 +1135,10 @@ function startGame () {
       claw_tries++;
 
       const under = get("box")
-        .filter((b) => Math.abs(b.pos.x - claw.pos.x) < 25)
+        .filter((b) => Math.abs(b.pos.x - claw.pos.x) < 32)
         .sort((a, b) => a.pos.y - b.pos.y);
 
-      if (claw_tries > 1 && under.length > 0 && rand() < 0.4) {
+      if (claw_tries > 1 && under.length > 0 && rand() < 0.5) {
         grabbed = under[0];
         grabStartY = grabbed.pos.y;
       }
