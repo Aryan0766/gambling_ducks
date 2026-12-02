@@ -22,6 +22,7 @@ function startGame () {
       book: { keyboard: ["b"], gamepad: [] },
       music: { keyboard: ["m"], gamepad: [] },
       help: { keyboard: ["h"], gamepad: [] },
+      sell: { keyboard: ["x"], gamepad: [] },
     }
   });
 
@@ -47,7 +48,8 @@ function startGame () {
     equip: 4, // Y
     book: 8,  // L2
     music: 9, // R2
-    help: 7 // R
+    help: 7, // R
+    sell: 6, // L
   };
 
   function readDpad () {
@@ -119,6 +121,18 @@ function startGame () {
     golden_duck: "gold_duck",
     default_duck: "duck"
   }
+
+  // the golden duck card is bigger (600x840) than the others (400x560), so it gets 2/3 the scale
+  function cardScale (name, base) {
+    if (name === "golden_duck") {
+      return base * 2 / 3;
+    }
+    return base;
+  }
+
+  // coins for selling a duplicate skin
+  const SELL_PRICE = 5;
+  const GOLDEN_SELL_PRICE = 20;
 
   // loading tcg machine assets
   loadSprite("spacePack", "tcg-packs/spacePack.png");
@@ -557,7 +571,9 @@ function startGame () {
 
 
 
-    add([sprite("pack"), pos(450, 300), anchor("center"), scale(0.45)]);
+    // big duck gently bobbing (wears the equipped skin when coming back from the lobby)
+    const startSkin = equipped ? SKIN_SPRITES[equipped] : "duck";
+    add([sprite(startSkin, { anim: "idle" }), pos(450, 250), anchor("center"), scale(4.5)]);
 
     helpOpen = false; // a fresh scene starts with the pop-up closed
     if (musicOn) startMusic(); // music is on by default on the start page
@@ -1065,11 +1081,22 @@ function startGame () {
       z(100),
     ]);
     
-    // rand placement of blind boxes
-    for (let i = 0; i < 13; i++) {
+    // rand placement of blind boxes, but never too close to another box
+    const BOX_COUNT = 12; // how many boxes in the machine
+    const MIN_GAP = 22; // closest two boxes can be
+    const boxSpots = []; // where boxes have been placed so far
+    for (let i = 0; i < BOX_COUNT; i++) {
+      let spot = vec2(rand(383, 557), FLOOR - rand(0, 45));
+      // try new random spots until it isn't too close to another box
+      for (let tries = 0; tries < 50; tries++) {
+        const tooClose = boxSpots.some((b) => b.dist(spot) < MIN_GAP);
+        if (!tooClose) break;
+        spot = vec2(rand(383, 557), FLOOR - rand(0, 45));
+      }
+      boxSpots.push(spot);
       add([
         sprite("claw_box"),
-        pos(rand(383, 557), FLOOR - rand(0, 27)),
+        pos(spot),
         anchor("bot"),
         scale(0.6),
         area(),
@@ -1178,7 +1205,7 @@ function startGame () {
           ]);
 
           let prize = choose(SKINS);
-          if (won_boxes > 5 && rand() < 0.03) { // golden duck rand
+          if (won_boxes > 2 && rand() < 0.08) { // golden duck: after 3 boxes, about 1 in 12
             prize = "golden_duck";
           }
           wait(0.6, () => go("blind-box-reveal", prize));
@@ -1245,6 +1272,13 @@ function startGame () {
       if (helpOpen) hideHelp(); else clawHelp();
     });
 
+    // B / L2 opens the collection book, and back returns here
+    onButtonPress("book", () => {
+      if (helpOpen || (mode !== "idle" && mode !== "move")) return; // not mid-drop
+      stopMoveSound();
+      go("collection", 0, "claw-machine-scene");
+    });
+
     // the pop-up opens by itself the first time
     if (!seenClawHelp) {
       seenClawHelp = true;
@@ -1282,7 +1316,7 @@ function startGame () {
         sprite(prize),
         pos(450, 250),
         anchor("center"),
-        scale(0.8),
+        scale(cardScale(prize, 0.8)),
       ]);
       // if the opened skin is golden give bonus coins
       if (prize === "golden_duck") {
@@ -1313,11 +1347,11 @@ function startGame () {
       } 
        collection.push(prize); // save it
       const n = collection.length - 1; // the new card's spot
-      go("collection", n + 1);
+      go("collection", n + 1, "claw-machine-scene");
     });
    });
 // collection of saved skins
-  scene ("collection", (start_spot = 0) => {
+  scene ("collection", (start_spot = 0, returnTo = "lobby") => {
     const LEFT_SLOT = vec2(251, 267); // left sleeve postion
     const RIGHT_SLOT = vec2(577, 267); // right sleeve postion
     const MAX_CARDS = 15; // sleeves in the book
@@ -1341,6 +1375,27 @@ function startGame () {
       anchor("center"),
       color(255, 214, 102)
     ]);
+
+    // coins, so the player can see what selling gives them
+    const coinText = add([
+      text("COINS: " + coins, {size: 16}),
+      pos(20, 20),
+      color(255, 214, 102)
+    ]);
+
+    // how much a skin sells for
+    function sell_price(skin) {
+      if (skin === "golden_duck") {
+        return GOLDEN_SELL_PRICE;
+      }
+      return SELL_PRICE;
+    }
+
+    // a skin can be sold only if there's another copy left (never the default duck)
+    function can_sell(skin) {
+      const copies = collection.filter((c) => c === skin).length;
+      return skin !== "default_duck" && copies > 1;
+    }
     
     // which page a sleeve is on
     function page_of(i) {
@@ -1367,7 +1422,7 @@ function startGame () {
         sprite(collection[i]),
         pos(spot),
         anchor("center"),
-        scale(0.5),
+        scale(cardScale(collection[i], 0.5)),
         z(2)
       ]));
     }
@@ -1426,10 +1481,14 @@ function startGame () {
       if (!equipped && collection[slot] === "default_duck") {
         worn = true;
       }
+      let sellText = "";
+      if (can_sell(collection[slot])) {
+        sellText = "   X: SELL +" + sell_price(collection[slot]);
+      }
       if (worn) {
-        infoText.text = "EQUIPPED!   LEFT/RIGHT: CHOOSE   ESC: BACK";
+        infoText.text = "EQUIPPED!   LEFT/RIGHT: CHOOSE" + sellText + "   ESC: BACK";
       } else {
-        infoText.text = "LEFT/RIGHT: CHOOSE   E: EQUIP   ESC: BACK";
+        infoText.text = "LEFT/RIGHT: CHOOSE   E: EQUIP" + sellText + "   ESC: BACK";
       }
     }
     
@@ -1463,9 +1522,26 @@ function startGame () {
       playSound("equipClick");
       show_page();
     });
+
+    // sell the picked card if it's a duplicate
+    onButtonPress("sell", () => {
+      const slot = spot - 1;
+      if (spot === 0 || spot === BACK_COVER || slot >= collection.length) {
+        return; // nothing to sell here
+      }
+      const skin = collection[slot];
+      if (!can_sell(skin)) {
+        return; // only duplicates can be sold
+      }
+      collection.splice(slot, 1); // remove this copy, the cards after it move up
+      coins += sell_price(skin);
+      coinText.text = "COINS: " + coins;
+      playSound("coinInsert");
+      show_page();
+    });
  
-    // back to the lobby
-    onButtonPress("back", () => go("lobby"));
+    // back to wherever the book was opened from (lobby or claw machine)
+    onButtonPress("back", () => go(returnTo));
  
     show_page();
   });
@@ -1692,4 +1768,3 @@ function startGame () {
   go("start"); 
 
 }
-
