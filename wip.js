@@ -403,7 +403,7 @@ function startGame () {
    const DUCKMAN_HELP = [
   "EARN POINTS TO EARN COINS",
   "EACH FLOWER COLLECTED IS 2 POINTS",
-  "USE THE SPACE BAR OR A CONTROLLER TO JUMP",
+  "USE THE SPACE BAR OR B ON CONTROLLER TO JUMP",
   ];
   let seenDuckmanHelp = false; 
 
