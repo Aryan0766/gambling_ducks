@@ -159,7 +159,7 @@ function startGame () {
         from: 0,
         to: 5,
         loop: true,
-        speed: 3
+        speed: 3.5
       }, // standing still
       left: {
         from: 6,
