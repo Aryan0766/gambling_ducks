@@ -317,7 +317,8 @@ function startGame () {
   // bg music can turn it on or off
   function startMusic () {
     if (!music) music = play("casino", {
-      loop: true
+      loop: true,
+      volume: 0.4
     });
   }
 
@@ -892,7 +893,7 @@ function startGame () {
 
         // Sounds of the capsules moving in the machine
         const shake = play("shake", {
-          volume: 0.7,
+          
         });
 
         // Animates machine to show capsule is being fetches
@@ -928,7 +929,7 @@ function startGame () {
       // Player opens the pack and reveals the stack of cards
       if (state === "ready") {
         play("rip", {
-          volume: 0.8
+          
         });
 
         // Makes sure previous pack is gone
